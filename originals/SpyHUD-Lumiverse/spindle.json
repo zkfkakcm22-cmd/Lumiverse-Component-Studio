@@ -1,0 +1,12 @@
+{
+  "version": "0.1.0",
+  "name": "SpyHUD · FIELD LINK",
+  "identifier": "hani_spyhud",
+  "author": "Hani (personal port)",
+  "github": "https://github.com/YOUR_ACCOUNT/SpyHUD-Lumiverse",
+  "homepage": "https://github.com/YOUR_ACCOUNT/SpyHUD-Lumiverse",
+  "description": "개인용 SpyHUD 상태창 표시 전용 이식본. 기존 SpyHUD 호출문을 화면에서 HTML 카드로 변환합니다.",
+  "permissions": ["chat_mutation"],
+  "entry_backend": "dist/backend.js",
+  "minimum_lumiverse_version": "1.3.0"
+}

@@ -1,0 +1,17 @@
+import fs from 'node:fs';
+import {build} from 'esbuild';
+import postcss from 'postcss';
+import tailwind from 'tailwindcss';
+import './generate-spyhud.mjs';
+fs.mkdirSync('generated',{recursive:true});fs.mkdirSync('dist',{recursive:true});
+const runtime=await build({entryPoints:['src/sandbox-runtime.tsx'],bundle:true,write:false,format:'iife',minify:true,legalComments:'inline',define:{'process.env.NODE_ENV':'"production"'},target:'es2020'});
+fs.writeFileSync('generated/runtime.js.txt',runtime.outputFiles[0].text);
+const spacing=['0','0.5','1','1.5','2','2.5','3','4','5','6','8','10','12','16','20','24'];
+const common=['flex','inline-flex','grid','block','inline-block','hidden','relative','absolute','flex-col','flex-row','flex-wrap','items-center','items-start','items-end','justify-center','justify-between','justify-end','w-full','h-full','w-screen','h-screen','min-w-0','max-w-full','max-w-sm','max-w-md','max-w-lg','max-w-xl','mx-auto','rounded','rounded-md','rounded-lg','rounded-xl','rounded-full','border','border-t','border-b','font-mono','font-sans','font-bold','font-semibold','font-medium','text-xs','text-sm','text-base','text-lg','text-xl','text-2xl','text-3xl','text-left','text-center','text-right','whitespace-pre-wrap','whitespace-nowrap','break-words','overflow-hidden','overflow-auto','truncate','shrink-0','grow','cursor-pointer','transition','transition-all','duration-200','rotate-180','shadow','shadow-md','shadow-lg','grid-cols-1','grid-cols-2','gap-px','leading-none','leading-tight','leading-relaxed','tracking-wide','tracking-wider','bg-transparent','text-white','text-black'];
+const safe=[...common,...spacing.flatMap(n=>['p','px','py','pt','pb','pl','pr','m','mx','my','mt','mb','ml','mr','gap','gap-x','gap-y','w','h'].map(prefix=>prefix+'-'+n)),...['slate','gray','zinc','neutral','stone','red','orange','amber','yellow','lime','green','emerald','teal','cyan','sky','blue','indigo','violet','purple','pink','rose'].flatMap(color=>['50','100','200','300','400','500','600','700','800','900','950'].flatMap(n=>['bg','text','border'].map(prefix=>prefix+'-'+color+'-'+n)))];
+const utilities=await postcss([tailwind({content:[{raw:fs.readFileSync('components/SpyHUD.component.json','utf8'),extension:'jsx'}],corePlugins:{preflight:false},safelist:[...safe,...['sm','md','hover'].flatMap(v=>common.map(c=>v+':'+c))]})]).process('@tailwind utilities;',{from:undefined});
+fs.writeFileSync('generated/utilities.css.txt',utilities.css);
+await build({entryPoints:['src/frontend.tsx'],bundle:true,outfile:'dist/frontend.js',format:'esm',target:'es2020',loader:{'.txt':'text'},minify:true,legalComments:'eof',define:{'process.env.NODE_ENV':'"production"'}});
+await build({entryPoints:['src/backend.ts'],bundle:true,outfile:'dist/backend.js',format:'esm',target:'es2022',minify:false,legalComments:'eof'});
+await build({entryPoints:['src/demo.tsx'],bundle:true,outfile:'demo/demo.js',format:'esm',target:'es2020',loader:{'.txt':'text'},minify:true,define:{'process.env.NODE_ENV':'"production"'}});
+console.log('빌드 완료: dist/backend.js, dist/frontend.js, demo/demo.js');

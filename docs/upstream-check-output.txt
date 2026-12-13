@@ -1,0 +1,3 @@
+Official scanner: {"backend":[],"frontend":[]}
+Official HTML sanitizer: marker and escaped source preserved
+Official sandbox: opaque origin, no eval, no network, scoped frame teardown

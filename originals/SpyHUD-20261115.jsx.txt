@@ -1,0 +1,219 @@
+function SpyHUD({
+  turn = "1",
+  mission = "🕊️",
+  status = "⚪️",
+  sceneTime = "",
+  wadeTimeZone = "",
+  userTimeZone = "",
+  wadeLocation = "",
+  userLocation = "",
+  wadeWeather = "",
+  userWeather = "",
+  userName = "유저",
+  userOutfit = "",
+  userPose = "",
+  wadeOutfit = "",
+  wadePose = "",
+  situation = "",
+  operationName = "",
+  objective = "",
+  cover = "",
+  comms = "",
+  exfil = "",
+  vitals = "",
+  timeLimit = "",
+  gear = "",
+  latestIntel = "",
+  analysisTitle = "",
+  analysisDetails = "",
+  intelTitle = "",
+  intelDetails = "",
+  defaultMissionOpen = false,
+  defaultPeopleOpen = false
+}) {
+  const [missionOpen, setMissionOpen] = useState(defaultMissionOpen === true || defaultMissionOpen === "true");
+  const [peopleOpen, setPeopleOpen] = useState(defaultPeopleOpen === true || defaultPeopleOpen === "true");
+  const clean = (value) => value === null || value === undefined ? "" : String(value).trim();
+  const known = (value) => clean(value) || "미확인";
+  const isMission = clean(mission).includes("🔫");
+  const hasAnalysis = Boolean(clean(analysisTitle) || clean(analysisDetails));
+  const hasIntel = Boolean(clean(intelTitle) || clean(intelDetails));
+  const colors = {
+    bg: "#141918", panel: "#1b2220", raised: "#202924",
+    text: "#e4e9e3", secondary: "#afbdb1", green: "#a3bd9e", line: "#354039"
+  };
+  const mono = "ui-monospace, SFMono-Regular, Consolas, monospace";
+  const wrap = { minWidth: 0, overflowWrap: "anywhere", whiteSpace: "pre-wrap" };
+  const thinRule = "1px solid " + colors.line;
+
+  // 작품 속 동일한 순간을 두 지역의 현지 시각으로 변환합니다.
+  // 시간대 없는 날짜를 기기 시간대로 해석하거나 실제 현재 시각을 사용하지 않습니다.
+  const localTime = (zoneValue) => {
+    const stamp = clean(sceneTime);
+    const zone = clean(zoneValue);
+    const missing = { time: "--:--", date: "날짜 미확인", zone: "" };
+    if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})$/i.test(stamp)) {
+      return { ...missing, zone: "기준 시각 미확인" };
+    }
+    if (!zone) return { ...missing, zone: "시간대 미확인" };
+    try {
+      const instant = new Date(stamp);
+      if (!Number.isFinite(instant.getTime())) return { ...missing, zone: "기준 시각 확인 필요" };
+      const formatter = new Intl.DateTimeFormat("en-GB", {
+        timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit",
+        weekday: "short", hour: "2-digit", minute: "2-digit",
+        hourCycle: "h23", timeZoneName: "shortOffset"
+      });
+      const parts = {};
+      formatter.formatToParts(instant).forEach((part) => { parts[part.type] = part.value; });
+      const weekdays = { Mon: "월요일", Tue: "화요일", Wed: "수요일", Thu: "목요일", Fri: "금요일", Sat: "토요일", Sun: "일요일" };
+      return {
+        time: parts.hour + ":" + parts.minute,
+        date: parts.year + "." + parts.month + "." + parts.day + " · " + (weekdays[parts.weekday] || parts.weekday),
+        zone: (parts.timeZoneName || zone).replace("GMT", "UTC")
+      };
+    } catch (error) {
+      return { ...missing, zone: "시간대 확인 필요" };
+    }
+  };
+
+  const locations = [
+    { key: "wade", name: "웨이드", place: wadeLocation, weather: wadeWeather, clock: localTime(wadeTimeZone) },
+    { key: "user", name: clean(userName) || "유저", place: userLocation, weather: userWeather, clock: localTime(userTimeZone) }
+  ];
+  const people = [
+    { key: "user", name: clean(userName) || "유저", label: "USER", outfit: userOutfit, pose: userPose },
+    { key: "wade", name: "웨이드 글로버", label: "WADE GLOVER", outfit: wadeOutfit, pose: wadePose }
+  ];
+  const missionRows = [
+    ["OBJECTIVE", objective], ["COVER", cover], ["COMMS", comms],
+    ["EXFIL", exfil], ["VITALS", vitals],
+    ...(clean(timeLimit) ? [["TIME LIMIT", timeLimit]] : []),
+    ["GEAR", gear], ["LATEST INTEL", latestIntel]
+  ];
+  const requests = [
+    { key: "analysis", emoji: "🔍", label: "ANALYSIS NEEDED", active: hasAnalysis, title: analysisTitle, details: analysisDetails },
+    { key: "intel", emoji: "🌐", label: "INTEL REQUEST", active: hasIntel, title: intelTitle, details: intelDetails }
+  ];
+  const disclosureStyle = {
+    boxSizing: "border-box", width: "100%", minHeight: 46, display: "flex",
+    alignItems: "center", justifyContent: "space-between", gap: 14,
+    padding: "12px 18px", border: 0, borderTop: thinRule,
+    background: colors.panel, color: colors.text, fontFamily: "inherit",
+    fontSize: 12, lineHeight: 1.6, textAlign: "left"
+  };
+
+  return (
+    <section aria-label="스파이 스릴러 상태창" style={{
+      boxSizing: "border-box", width: "100%", maxWidth: 600, minWidth: 0,
+      margin: "12px auto", border: thinRule, borderRadius: 8, overflow: "hidden",
+      background: colors.bg, color: colors.text, colorScheme: "dark",
+      fontFamily: "'Noto Sans KR', 'Apple SD Gothic Neo', sans-serif", fontSize: 14, lineHeight: 1.6
+    }}>
+      <div style={{ padding: "16px 18px 13px", display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: "10px 14px" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 8, color: colors.green, fontFamily: mono, fontSize: 12, letterSpacing: "0.12em" }}>
+          <Radio size={17} aria-hidden="true" />FIELD LINK
+        </div>
+        <div style={{ color: colors.secondary, fontFamily: mono, fontSize: 11, letterSpacing: "0.06em", whiteSpace: "nowrap" }}>
+          TURN <span style={{ color: colors.text, fontSize: 13, marginLeft: 5, fontVariantNumeric: "tabular-nums" }}>{clean(turn).replace(/^#|^T/i, "").padStart(2, "0")}</span>
+        </div>
+      </div>
+
+      <div style={{ display: "flex", justifyContent: "flex-end", flexWrap: "wrap", gap: 8, padding: "0 18px 14px" }}>
+        <span aria-label={isMission ? "임무 진행 중" : "비임무"} style={{ boxSizing: "border-box", minHeight: 32, padding: "3px 10px", background: colors.panel, border: thinRule, borderRadius: 5, fontSize: 15 }}>{isMission ? "🔫" : "🕊️"}</span>
+        <span aria-label={"현재 상태 " + (clean(status) || "⚪️")} style={{ ...wrap, boxSizing: "border-box", maxWidth: "100%", minHeight: 32, padding: "3px 10px", background: colors.panel, border: thinRule, borderRadius: 5, fontSize: 15 }}>{clean(status) || "⚪️"}</span>
+      </div>
+
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 1, borderTop: thinRule, background: colors.line }}>
+        {locations.map((person) => (
+          <section key={person.key} aria-label={person.name + " 현지 정보"} style={{ boxSizing: "border-box", flex: "1 1 260px", minWidth: 0, padding: "16px 18px 18px", background: colors.panel }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 12 }}>
+              <div style={{ ...wrap, flex: "1 1 0" }}>
+                <div style={{ display: "flex", alignItems: "flex-start", gap: 7, color: colors.green, fontSize: 12, marginBottom: 4 }}>
+                  {person.key === "wade" ? <MapPin size={14} aria-hidden="true" style={{ flexShrink: 0, marginTop: 3 }} /> : <Headphones size={14} aria-hidden="true" style={{ flexShrink: 0, marginTop: 3 }} />}
+                  <span style={wrap}>{person.name}</span>
+                </div>
+                <div style={{ ...wrap, fontSize: 13 }}>{known(person.place)}</div>
+                <div style={{ ...wrap, marginTop: 8, fontSize: 12, color: colors.secondary }}>{known(person.weather)}</div>
+              </div>
+              <div style={{ flex: "0 1 auto", minWidth: 0, textAlign: "right" }}>
+                <div style={{ fontFamily: mono, fontSize: 25, lineHeight: 1.2, fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>{person.clock.time}</div>
+                <div style={{ color: colors.secondary, fontSize: 12, marginTop: 5, fontVariantNumeric: "tabular-nums", overflowWrap: "anywhere" }}>{person.clock.date}</div>
+                <div style={{ color: colors.secondary, fontFamily: mono, fontSize: 11, marginTop: 6, overflowWrap: "anywhere" }}>{person.clock.zone}</div>
+              </div>
+            </div>
+          </section>
+        ))}
+      </div>
+
+      {isMission && (
+        <div>
+          <button type="button" aria-expanded={missionOpen} onClick={() => setMissionOpen(!missionOpen)} style={disclosureStyle}>
+            <span style={{ ...wrap, display: "flex", flexWrap: "wrap", alignItems: "center", gap: "5px 9px" }}>
+              <span>임무 정보</span>
+              {clean(operationName) && <span style={{ ...wrap, color: colors.secondary, fontFamily: mono, fontSize: 11 }}>{clean(operationName)}</span>}
+              {!missionOpen && (hasAnalysis || hasIntel) && <span aria-label="진행 중인 요청" style={{ fontSize: 12 }}>{hasAnalysis ? "🔍" : ""}{hasIntel ? "🌐" : ""}</span>}
+            </span>
+            <span style={{ display: "inline-flex", alignItems: "center", gap: 5, color: colors.secondary, fontSize: 11, flexShrink: 0 }}>
+              {missionOpen ? "접기" : "펼치기"}<ChevronDown size={14} aria-hidden="true" style={{ transform: missionOpen ? "rotate(180deg)" : "none" }} />
+            </span>
+          </button>
+
+          {missionOpen && (
+            <div style={{ padding: "17px 18px 20px" }}>
+              <div style={{ ...wrap, color: colors.green, fontFamily: mono, fontSize: 12, letterSpacing: "0.05em", marginBottom: 14 }}>OPERATION / {known(operationName)}</div>
+              <dl style={{ display: "grid", gridTemplateColumns: "84px minmax(0, 1fr)", gap: "12px 10px", margin: 0 }}>
+                {missionRows.map(([label, value]) => (
+                  <div key={label} style={{ display: "contents" }}>
+                    <dt style={{ margin: 0, color: colors.secondary, fontFamily: mono, fontSize: 11, paddingTop: 2, overflowWrap: "anywhere" }}>{label}</dt>
+                    <dd style={{ ...wrap, margin: 0, fontSize: 13, ...(label === "TIME LIMIT" ? { fontFamily: mono, fontVariantNumeric: "tabular-nums" } : {}) }}>{known(value)}</dd>
+                  </div>
+                ))}
+              </dl>
+
+              <div style={{ display: "flex", flexWrap: "wrap", gap: 10, marginTop: 18, paddingTop: 17, borderTop: thinRule }}>
+                {requests.map((request) => (
+                  <section key={request.key} aria-label={request.label + (request.active ? ": 요청 있음" : ": 요청 없음")} style={{ boxSizing: "border-box", flex: "1 1 200px", minWidth: 0, minHeight: 66, padding: 12, border: thinRule, borderRadius: 5, background: request.active ? colors.raised : colors.panel }}>
+                    <div style={{ display: "flex", alignItems: "flex-start", gap: 7, marginBottom: request.active ? 8 : 0 }}>
+                      <span aria-hidden="true" style={{ fontSize: 16, flexShrink: 0 }}>{request.emoji}</span>
+                      <span style={{ ...wrap, paddingTop: 3, color: colors.green, fontFamily: mono, fontSize: 11, lineHeight: 1.5, letterSpacing: "0.035em" }}>{request.label}</span>
+                    </div>
+                    {clean(request.title) && <div style={{ ...wrap, color: colors.text, fontSize: 13, fontWeight: 500, marginBottom: clean(request.details) ? 5 : 0 }}>{clean(request.title)}</div>}
+                    {clean(request.details) && <p style={{ ...wrap, margin: 0, color: colors.secondary, fontSize: 12 }}>{clean(request.details)}</p>}
+                  </section>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      <button type="button" aria-expanded={peopleOpen} onClick={() => setPeopleOpen(!peopleOpen)} style={disclosureStyle}>
+        <span>인물과 현재 상황</span>
+        <span style={{ display: "inline-flex", alignItems: "center", gap: 5, color: colors.secondary, fontSize: 11, flexShrink: 0 }}>
+          {peopleOpen ? "접기" : "펼치기"}<ChevronDown size={14} aria-hidden="true" style={{ transform: peopleOpen ? "rotate(180deg)" : "none" }} />
+        </span>
+      </button>
+      {peopleOpen && (
+        <div style={{ padding: "0 18px 18px" }}>
+          {people.map((person, index) => (
+            <div key={person.key} style={{ padding: "16px 0", borderTop: index ? thinRule : "none" }}>
+              <div style={{ display: "flex", flexWrap: "wrap", alignItems: "baseline", gap: "6px 9px", marginBottom: 9 }}>
+                <span style={{ ...wrap, fontSize: 14, fontWeight: 500 }}>{person.name}</span>
+                <span style={{ color: colors.secondary, fontFamily: mono, fontSize: 11, letterSpacing: "0.05em" }}>{person.label}</span>
+              </div>
+              <dl style={{ display: "grid", gridTemplateColumns: "30px minmax(0, 1fr)", gap: "7px 10px", margin: 0 }}>
+                <dt style={{ margin: 0, paddingTop: 2, color: colors.green, fontSize: 11 }}>복장</dt><dd style={{ ...wrap, margin: 0, fontSize: 13 }}>{known(person.outfit)}</dd>
+                <dt style={{ margin: 0, paddingTop: 2, color: colors.green, fontSize: 11 }}>자세</dt><dd style={{ ...wrap, margin: 0, fontSize: 13 }}>{known(person.pose)}</dd>
+              </dl>
+            </div>
+          ))}
+          <div style={{ borderTop: thinRule, paddingTop: 14 }}>
+            <div style={{ color: colors.green, fontSize: 11, marginBottom: 7 }}>현재 상황</div>
+            <p style={{ ...wrap, margin: 0, borderLeft: "2px solid " + colors.green, paddingLeft: 11, fontSize: 13 }}>{known(situation)}</p>
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}

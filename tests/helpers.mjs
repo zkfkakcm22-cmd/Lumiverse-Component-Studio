@@ -1,0 +1,17 @@
+import {build} from 'esbuild';
+import fs from 'node:fs';
+import path from 'node:path';
+export async function sourceModule(name){
+  const entry=fs.existsSync(`src/${name}.ts`)?`src/${name}.ts`:`src/${name}.tsx`;
+  const out=await build({entryPoints:[entry],bundle:true,write:false,platform:'node',format:'esm',loader:{'.txt':'text'},packages:'external'});
+  fs.mkdirSync('.test-build',{recursive:true});const dest=path.resolve(`.test-build/${name}-${Math.random().toString(36).slice(2)}.mjs`);fs.writeFileSync(dest,out.outputFiles[0].text);
+  return import('file://'+dest);
+}
+export const seed=()=>structuredClone(JSON.parse(fs.readFileSync('components/SpyHUD.component.json','utf8')).component);
+export const config=(...components)=>({schema:1,enabled:true,revision:0,components});
+export async function bootBackend(initial){
+  let state=structuredClone(initial),processor,interceptor,frontend;const replies=[];let writes=0;
+  globalThis.spindle={userStorage:{getJson:async()=>structuredClone(state),setJson:async(_p,next)=>{state=structuredClone(next);writes++;}},chats:{get:async id=>({id,character_id:id==='chat-b'?'char-b':'char-a'})},registerMessageContentProcessor:fn=>processor=fn,registerInterceptor:fn=>interceptor=fn,onFrontendMessage:fn=>frontend=fn,sendToFrontend:(...args)=>replies.push(args),log:{info:()=>{}}};
+  await import('../dist/backend.js?'+Math.random());
+  return {process:ctx=>processor({origin:'render',chatId:'chat-a',messageId:'message-a',isUser:false,userId:'user-a',extra:{role:'assistant'},...ctx}),inject:(messages,ctx={})=>interceptor(messages,{chatId:'chat-a',userId:'user-a',generationType:'normal',...ctx}),message:msg=>frontend({channel:'component-studio',...msg},'user-a','session-a'),replies,get writes(){return writes;},get state(){return state;}};
+}
