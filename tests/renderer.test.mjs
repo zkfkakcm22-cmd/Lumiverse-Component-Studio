@@ -17,3 +17,6 @@ test('편집·리롤에 새 속성 반영, 삭제·가상화에서 프레임 해
 test('비활성화·방 이동·해제 시 호출문 복원 및 리소스 해제',async()=>{
   const h=harness(),a=h.slot(),r=mountRenderer(h.ctx,()=>h.cfg);try{await settle();h.cfg={...h.cfg,enabled:false};r.refresh();await settle();assert.equal(a.shadowRoot.textContent,'<SpyHUD />');assert.equal(h.destroyed,1);h.cfg={...h.cfg,enabled:true};r.refresh();await settle();assert.equal(h.created,2);h.switch();await settle();assert.equal(h.destroyed,2);assert.equal(a.shadowRoot.textContent,'<SpyHUD />');}finally{r.destroy();h.dom.window.close();}
 });
+test('메시지 루트 자체가 Shadow DOM인 경우에도 마커 탐색',async()=>{
+  const h=harness(),slot=h.slot();document.querySelector('#message').attachShadow({mode:'open'}).appendChild(slot);const r=mountRenderer(h.ctx,()=>h.cfg);try{await settle();assert.equal(h.created,1);assert.ok(slot.shadowRoot.querySelector('iframe'));}finally{r.destroy();h.dom.window.close();}
+});

@@ -8,7 +8,7 @@ https://github.com/zkfkakcm22-cmd/Lumiverse-Component-Studio
 
 Lumiverse 확장 목록에 위 주소를 넣습니다. 저장소 루트의 `spindle.json`이 이름·최소 버전·권한·backend/frontend 경로를 지정합니다. 이미 빌드된 `dist/backend.js`, `dist/frontend.js`를 포함하므로 사용자 기기에서 별도로 npm 빌드를 할 필요가 없습니다.
 
-이 주소의 저장소에 코드와 빌드가 존재하는 것과, 사용자의 실제 Lumiverse·Android 앱에 설치해 실행한 것은 별개입니다. 후자는 아직 미검증입니다.
+이 주소의 저장소에 코드와 빌드가 존재하는 것과, 사용자의 실제 Lumiverse·Android 앱에 설치해 실행한 것은 별개입니다. 후자는 아직 미검증입니다. 0.1.1의 수정·업데이트 절차는 [수정 보고서](FIX-0.1.1.md)에 있습니다.
 
 ## 포함할 파일
 

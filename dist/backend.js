@@ -731,6 +731,15 @@ var SpyHUD_component_default = {
 var configFile = "component-studio-v1.json";
 var configs = /* @__PURE__ */ new Map();
 var queues = /* @__PURE__ */ new Map();
+var logs = /* @__PURE__ */ new Map();
+function record(userId, level, stage, message, details) {
+  const key = userId || "unknown", entries = logs.get(key) ?? [];
+  const entry = { at: (/* @__PURE__ */ new Date()).toISOString(), level, stage, message, details };
+  const previous = entries.at(-1);
+  if (previous?.stage === stage && previous?.message === message && JSON.stringify(previous.details) === JSON.stringify(details)) return;
+  entries.push(entry);
+  logs.set(key, entries.slice(-100));
+}
 var initial = () => ({ ...emptyConfig(), components: [structuredClone(SpyHUD_component_default.component)] });
 async function load(userId) {
   const key = userId || "owner";
@@ -743,25 +752,39 @@ async function load(userId) {
 function hex(s) {
   return Array.from(new TextEncoder().encode(s), (b) => b.toString(16).padStart(2, "0")).join("");
 }
-async function characterFor(chatId) {
+async function characterFor(chatId, userId) {
   if (!chatId) return null;
-  const chat = await spindle.chats.get(chatId);
+  const chat = await spindle.chats.get(chatId, userId);
   return chat?.character_id ?? null;
 }
-async function display(ctx) {
-  if (ctx.origin !== "render" || typeof ctx.content !== "string" || !ctx.content.includes("<") || ctx.extra?.role === "system") return;
+async function displayBody(ctx) {
+  if (ctx.origin !== "render" || typeof ctx.content !== "string" || ctx.extra?.role === "system") return;
+  record(ctx.userId, "\uC815\uBCF4", ctx.diagnosticProbe ? "\uC9C4\uB2E8 \uC7AC\uC2E4\uD589" : "\uC11C\uBC84 render", ctx.diagnosticProbe ? "\uC800\uC7A5 \uC6D0\uBB38\uC758 \uCC98\uB9AC\uAE30\uB97C \uC218\uB3D9 \uC7AC\uC2E4\uD589\uD588\uC2B5\uB2C8\uB2E4." : "\uBCF8\uCCB4\uAC00 \uB4F1\uB85D\uB41C \uD45C\uC2DC \uCC98\uB9AC\uAE30\uB97C \uD638\uCD9C\uD588\uC2B5\uB2C8\uB2E4.", { chatId: ctx.chatId, messageId: ctx.messageId, origin: ctx.origin, isUser: ctx.isUser, role: ctx.extra?.role, userIdPresent: !!ctx.userId, length: ctx.content.length });
+  if (!ctx.content.includes("<")) return;
   const cfg = await load(ctx.userId);
-  if (!cfg.enabled) return;
-  const charId = await characterFor(ctx.chatId);
+  if (!cfg.enabled) {
+    record(ctx.userId, "\uC815\uBCF4", "\uC801\uC6A9 \uBC94\uC704", "\uC804\uCCB4 \uBE44\uD65C\uC131\uD654");
+    return;
+  }
+  const charId = await characterFor(ctx.chatId, ctx.userId);
   const components = cfg.components.filter((c) => applicable(c, cfg, ctx.chatId, charId) && (c.target === "both" || c.target === (ctx.isUser ? "user" : "assistant")));
   const calls = parseCalls(ctx.content, components.map((c) => c.tag));
+  record(ctx.userId, "\uC815\uBCF4", "\uC801\uC6A9 \uBC94\uC704", "\uCC44\uD305\xB7\uCE90\uB9AD\uD130 \uC5F0\uACB0 \uD310\uC815", { chatId: ctx.chatId, characterId: charId, revision: cfg.revision, matched: components.map((c) => c.tag), registered: cfg.components.map((c) => ({ tag: c.tag, enabled: c.enabled, target: c.target, applies: applicable(c, cfg, ctx.chatId, charId) })), calls: calls.length });
   let content = ctx.content, changed = false;
   for (const call of calls.reverse()) {
     const c = components.find((c2) => c2.tag.toLowerCase() === call.tag.toLowerCase());
-    if (call.error || !Object.entries(c.condition).every(([k, v]) => call.attrs[k] === v)) continue;
+    if (call.error) {
+      record(ctx.userId, "\uC624\uB958", "\uD638\uCD9C \uD30C\uC2F1", call.error, { tag: c.tag, messageId: ctx.messageId });
+      continue;
+    }
+    if (!Object.entries(c.condition).every(([k, v]) => call.attrs[k] === v)) {
+      record(ctx.userId, "\uC815\uBCF4", "\uC18D\uC131 \uC870\uAC74", "\uD65C\uC131\uD654 \uC870\uAC74\uC774 \uC77C\uCE58\uD558\uC9C0 \uC54A\uC2B5\uB2C8\uB2E4.", { tag: c.tag });
+      continue;
+    }
     try {
       typedProps(c, call.attrs);
-    } catch {
+    } catch (e) {
+      record(ctx.userId, "\uC624\uB958", "\uC18D\uC131 \uAC80\uC0AC", e.message, { tag: c.tag });
       continue;
     }
     const packet = hex(JSON.stringify({ id: c.id, chatId: ctx.chatId, characterId: charId, messageId: ctx.messageId, attrs: call.attrs, call: call.full, revision: cfg.revision }));
@@ -769,13 +792,26 @@ async function display(ctx) {
     content = content.slice(0, call.start) + "\n\n" + html + "\n\n" + content.slice(call.end);
     changed = true;
   }
+  if (changed) record(ctx.userId, "\uC131\uACF5", "\uD45C\uC2DC \uB9C8\uCEE4", "\uD45C\uC2DC\uC6A9 \uB9C8\uCEE4 \uC0DD\uC131 \uC644\uB8CC", { messageId: ctx.messageId, count: calls.length });
   return changed ? { content } : void 0;
 }
-async function inject(messages, context) {
+async function display(ctx) {
+  try {
+    return await displayBody(ctx);
+  } catch (e) {
+    record(ctx.userId, "\uC624\uB958", "\uC11C\uBC84 render", e.message, { chatId: ctx.chatId, messageId: ctx.messageId, userIdPresent: !!ctx.userId });
+    spindle.log.warn?.("\uCEF4\uD3EC\uB10C\uD2B8 \uC2A4\uD29C\uB514\uC624 \uD45C\uC2DC \uC2E4\uD328: " + e.message);
+    return;
+  }
+}
+async function injectBody(messages, context) {
   if (!context?.chatId || ["quiet", "impersonate"].includes(context.generationType)) return messages;
   const cfg = await load(context.userId);
-  if (!cfg.enabled) return messages;
-  const charId = await characterFor(context.chatId);
+  if (!cfg.enabled) {
+    record(context.userId, "\uC815\uBCF4", "\uCD9C\uB825 \uC9C0\uCE68", "\uC804\uCCB4 \uBE44\uD65C\uC131\uD654\uB85C \uC790\uB3D9 \uC8FC\uC785\uC744 \uAC74\uB108\uB701\uB2C8\uB2E4.");
+    return messages;
+  }
+  const charId = await characterFor(context.chatId, context.userId);
   let result = [...messages];
   const list = cfg.components.filter((c) => applicable(c, cfg, context.chatId, charId) && c.prompt.enabled && c.prompt.text.trim()).sort((a, b) => a.order - b.order);
   const start = list.filter((c) => c.prompt.position === "start");
@@ -792,7 +828,17 @@ async function inject(messages, context) {
   }
   result.splice(idx, 0, ...notes(before));
   result.push(...notes(end));
+  record(context.userId, "\uC131\uACF5", "\uCD9C\uB825 \uC9C0\uCE68", list.length ? "\uAE30\uC874 \uC0DD\uC131 \uC694\uCCAD\uC5D0 \uCD9C\uB825 \uC9C0\uCE68\uC744 \uCD94\uAC00\uD588\uC2B5\uB2C8\uB2E4." : "\uC801\uC6A9 \uBC94\uC704 \uC548\uC5D0 \uC790\uB3D9 \uC8FC\uC785\uC744 \uCF20 \uC9C0\uCE68\uC774 \uC5C6\uC2B5\uB2C8\uB2E4.", { chatId: context.chatId, characterId: charId, generationType: context.generationType, dryRun: context.dryRun === true, injected: list.map((c) => ({ tag: c.tag, position: c.prompt.position, characters: c.prompt.text.length })), before: messages.length, after: result.length });
   return result;
+}
+async function inject(messages, context) {
+  try {
+    return await injectBody(messages, context);
+  } catch (e) {
+    record(context?.userId, "\uC624\uB958", "\uCD9C\uB825 \uC9C0\uCE68", e.message, { chatId: context?.chatId });
+    spindle.log.warn?.("\uCEF4\uD3EC\uB10C\uD2B8 \uC2A4\uD29C\uB514\uC624 \uC9C0\uCE68 \uCC98\uB9AC \uC2E4\uD328: " + e.message);
+    return messages;
+  }
 }
 spindle.registerMessageContentProcessor(display, 95);
 spindle.registerInterceptor(inject, 95);
@@ -806,6 +852,29 @@ spindle.onFrontendMessage((message, userId, frontendSessionId) => {
       const current = await load(userId);
       if (message.action === "load") {
         reply({ ok: true, config: current });
+        return;
+      }
+      if (message.action === "diagnostics") {
+        reply({ ok: true, entries: logs.get(key) ?? [] });
+        return;
+      }
+      if (message.action === "inspect") {
+        const chatId = message.chatId;
+        if (typeof chatId !== "string" || !chatId) throw Error("\uC5F4\uB9B0 \uCC44\uD305\uBC29\uC774 \uC5C6\uC2B5\uB2C8\uB2E4.");
+        const charId = await characterFor(chatId, userId);
+        if (!charId) throw Error("\uCC44\uD305\uBC29\uC758 \uCE90\uB9AD\uD130\uB97C \uD655\uC778\uD558\uC9C0 \uBABB\uD588\uC2B5\uB2C8\uB2E4.");
+        const rows = await spindle.chat.getMessages(chatId, { tail: 30, light: true, includeExtra: false, ownMetadataOnly: true });
+        const summaries = [];
+        for (const row of rows) {
+          const source = String(row.content ?? "");
+          const calls = parseCalls(source, current.components.map((c) => c.tag));
+          const escaped = current.components.some((c) => source.includes("&lt;" + c.tag));
+          if (!calls.length && !escaped) continue;
+          const result = await display({ origin: "render", diagnosticProbe: true, chatId, messageId: row.id, content: source, isUser: row.role === "user", extra: { role: row.role }, userId });
+          summaries.push({ messageId: row.id, role: row.role, escapedTag: escaped, calls: calls.map((call) => ({ tag: call.tag, attributes: Object.keys(call.attrs), error: call.error ?? null })), markerProduced: !!result?.content.includes("data-component-studio=") });
+        }
+        record(userId, "\uC815\uBCF4", "\uC800\uC7A5 \uC6D0\uBB38 \uAC80\uC0AC", "\uCD5C\uADFC 30\uAC1C \uBA54\uC2DC\uC9C0\uB97C \uC77D\uAE30 \uC804\uC6A9\uC73C\uB85C \uAC80\uC0AC\uD588\uC2B5\uB2C8\uB2E4.", { chatId, characterId: charId, messages: rows.length, withCalls: summaries });
+        reply({ ok: true, entries: logs.get(key) ?? [], summary: summaries });
         return;
       }
       if (message.action === "save") {

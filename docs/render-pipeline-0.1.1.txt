@@ -1,0 +1,8 @@
+REPRODUCED 0.1.0: official operator-scoped handleChatsGet rejects omitted userId
+FIX VERIFIED: explicit userId resolves correct character through official handler
+Official greeting preprocessing -> formatting -> sanitizer -> DOM reconcile: marker preserved
+Official generated preprocessing -> formatting -> sanitizer -> DOM reconcile: marker preserved
+Official DOM helper listMessageElements -> createSandboxFrame -> Shadow DOM mount/destroy: passed
+Prompt injection uses scoped identity; stored chat/config writes: 0
+Official quote normalization/dialogue coloring + Markdown: marker preserved
+LIMIT: source integration with adapters, not Android APK or live server/browser verification

@@ -1,12 +1,14 @@
 import {test} from 'node:test';import assert from 'node:assert/strict';import {JSDOM} from 'jsdom';import {sourceModule,seed,config} from './helpers.mjs';
 test('실제 확장 프런트엔드 설치·한국어 탭·현재 방 연결·자동 저장',async()=>{
   const dom=new JSDOM('<div id="drawer"></div>',{url:'http://localhost:7860',pretendToBeVisual:true});Object.assign(globalThis,{window:dom.window,document:dom.window.document,MutationObserver:dom.window.MutationObserver,HTMLElement:dom.window.HTMLElement,Element:dom.window.Element,requestAnimationFrame:dom.window.requestAnimationFrame.bind(dom.window)});
-  let listener,stored=config(seed()),saves=0,tabOptions;
+  let listener,stored=config(seed()),saves=0,tabOptions,invalidations=0;
   const ctx={state:{get:()=>({chatId:'chat-test',characterId:'character-test'}),subscribe:()=>()=>{}},events:{on:()=>()=>{}},dom:{listMessageElements:()=>[],createSandboxFrame:()=>({element:document.createElement('iframe'),destroy(){}})},ui:{registerDrawerTab:options=>(tabOptions=options,{root:document.getElementById('drawer'),destroy(){}})},onBackendMessage:fn=>(listener=fn,()=>{}),sendToBackend:message=>{if(message.action==='save'){stored={...message.config,revision:stored.revision+1};saves++;}queueMicrotask(()=>listener({channel:'component-studio',requestId:message.requestId,ok:true,config:structuredClone(stored)}));}};
+  ctx.display={invalidate:keys=>{assert.deepEqual(keys,['*']);invalidations++;}};
   const {setup}=await sourceModule('frontend');const cleanup=setup(ctx);const settle=()=>new Promise(r=>setTimeout(r,40));
   try{await settle();assert.equal(tabOptions.title,'컴포넌트 스튜디오');assert.ok(tabOptions.iconSvg.includes('<svg'));const host=document.querySelector('#drawer>div').shadowRoot;
     const button=text=>Array.from(host.querySelectorAll('button')).find(b=>b.textContent===text);host.querySelector('.component-item').click();await settle();assert.ok(host.textContent.includes('보존된 SpyHUD JSX'));
     const enable=Array.from(host.querySelectorAll('label')).find(l=>l.textContent==='이 컴포넌트 활성화').querySelector('input');enable.click();await settle();button('연결').click();await settle();button('현재 채팅방 연결').click();await settle();await new Promise(r=>setTimeout(r,750));assert.ok(saves>=1);assert.equal(stored.components[0].enabled,true);assert.deepEqual(stored.components[0].scope.chats,['chat-test']);assert.ok(host.textContent.includes('모든 변경 사항 저장됨'));
-    button('미리보기').click();await settle();assert.ok(host.textContent.includes('토큰을 소비하지 않습니다'));assert.ok(host.querySelector('iframe'));
+    button('미리보기').click();await settle();assert.ok(host.textContent.includes('토큰을 소비하지 않습니다'));assert.ok(host.querySelector('iframe'));assert.ok(invalidations>=2);
+    const surface=host.querySelector('.studio');const wheel=new dom.window.Event('wheel',{bubbles:true,cancelable:true,composed:true});let bubbled=false;document.addEventListener('wheel',()=>bubbled=true,{once:true});surface.dispatchEvent(wheel);assert.equal(wheel.defaultPrevented,false);assert.equal(bubbled,false);assert.ok(host.querySelector('.cs-app'));assert.ok(host.textContent.includes('렌더링 진단'));
   }finally{cleanup();dom.window.close();}
 });
