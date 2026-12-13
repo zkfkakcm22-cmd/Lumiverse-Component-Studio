@@ -1,0 +1,5 @@
+node_modules/
+generated/
+.test-build/
+*.zip
+originals/SpyHUD-port-reference.png
