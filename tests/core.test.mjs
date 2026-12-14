@@ -15,7 +15,7 @@ test('스트리밍 미완성 태그를 임의로 완성하지 않음',()=>{
 });
 test('허용하지 않은 속성 표현식과 중복 속성 진단',()=>{
   assert.throws(()=>parseAttrs('title={fetch("url")}'));assert.throws(()=>parseAttrs('title="x" title="y"'),/중복/);
-  assert.equal(parseCalls('<A x="1"y="2"/>',['A'])[0].error,'속성 사이에 공백이 필요합니다.');
+  assert.equal(parseCalls('<A x="1"?y="2"/>',['A'])[0].error,'속성 사이에 공백이 필요합니다.');
 });
 test('호출 속성 원형·기본값·필수·숫자·불리언·JSON',()=>{
   const c=blankComponent();c.props={n:{type:'number',required:true},ok:{type:'boolean'},obj:{type:'json'},text:{type:'string',default:'기본'}};

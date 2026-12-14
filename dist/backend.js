@@ -52,7 +52,7 @@ function parseAttrs(raw) {
     if (Object.hasOwn(attrs, m[1])) throw Error(`\uC18D\uC131 \uC911\uBCF5: ${m[1]}`);
     attrs[m[1]] = decode(m[2] ?? m[3] ?? m[4]);
     i += m[0].length;
-    if (i < raw.length && !/\s/.test(raw[i])) throw Error("\uC18D\uC131 \uC0AC\uC774\uC5D0 \uACF5\uBC31\uC774 \uD544\uC694\uD569\uB2C8\uB2E4.");
+    if (i < raw.length && !/\s/.test(raw[i]) && !/^[A-Za-z_][\w.:-]*\s*=/.test(raw.slice(i))) throw Error("\uC18D\uC131 \uC0AC\uC774\uC5D0 \uACF5\uBC31\uC774 \uD544\uC694\uD569\uB2C8\uB2E4.");
   }
   return attrs;
 }

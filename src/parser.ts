@@ -15,7 +15,10 @@ export function parseAttrs(raw: string): Record<string,string> {
     if (!m) throw Error(`호출 속성 문법 오류: ${i+1}번째 문자. 속성값은 따옴표로 감싸 주세요.`);
     if(Object.hasOwn(attrs,m[1])) throw Error(`속성 중복: ${m[1]}`);
     attrs[m[1]]=decode(m[2]??m[3]??m[4]); i+=m[0].length;
-    if(i<raw.length&&!/\s/.test(raw[i])) throw Error('속성 사이에 공백이 필요합니다.');
+    // Accept a missing separator only at a completed value boundary followed by
+    // another attribute assignment. Leave quoted strings/JSON and source intact;
+    // the next iteration still validates its value and rejects duplicate names.
+    if(i<raw.length&&!/\s/.test(raw[i])&&!/^[A-Za-z_][\w.:-]*\s*=/.test(raw.slice(i))) throw Error('속성 사이에 공백이 필요합니다.');
   }
   return attrs;
 }
