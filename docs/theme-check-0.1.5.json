@@ -1,0 +1,44 @@
+{
+  "result": "통과",
+  "aliasCount": 60,
+  "officialThemeVariants": [
+    {
+      "mode": "light",
+      "h": 270,
+      "text": "hsla(270, 11%, 10%, 0.9)",
+      "accent": "hsla(270, 60%, 51%, 0.95)"
+    },
+    {
+      "mode": "light",
+      "h": 350,
+      "text": "hsla(350, 11%, 10%, 0.9)",
+      "accent": "hsla(350, 60%, 51%, 0.95)"
+    },
+    {
+      "mode": "light",
+      "h": 205,
+      "text": "hsla(205, 11%, 10%, 0.9)",
+      "accent": "hsla(205, 60%, 51%, 0.95)"
+    },
+    {
+      "mode": "dark",
+      "h": 270,
+      "text": "rgba(255, 255, 255, 0.9)",
+      "accent": "hsla(270, 60%, 71%, 0.95)"
+    },
+    {
+      "mode": "dark",
+      "h": 350,
+      "text": "rgba(255, 255, 255, 0.9)",
+      "accent": "hsla(350, 60%, 71%, 0.95)"
+    },
+    {
+      "mode": "dark",
+      "h": 205,
+      "text": "rgba(255, 255, 255, 0.9)",
+      "accent": "hsla(205, 60%, 71%, 0.95)"
+    }
+  ],
+  "rootBackground": "transparent",
+  "hostVariablesOverwritten": 0
+}

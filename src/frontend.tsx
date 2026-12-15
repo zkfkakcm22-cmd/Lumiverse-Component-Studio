@@ -7,7 +7,7 @@ import styles from './studio.css.txt';
 import {Diagnostics} from './diagnostics';
 export function setup(ctx:any){
   const diagnostic=new Diagnostics();
-  diagnostic.add('정보','프런트엔드','컴포넌트 스튜디오 0.1.4 시작',{host:ctx.host?.lumiverseVersion??'미확인',apis:{messages:typeof ctx.dom?.listMessageElements,sandbox:typeof ctx.dom?.createSandboxFrame,invalidate:typeof ctx.display?.invalidate}});
+  diagnostic.add('정보','프런트엔드','컴포넌트 스튜디오 0.1.5 시작',{host:ctx.host?.lumiverseVersion??'미확인',apis:{messages:typeof ctx.dom?.listMessageElements,sandbox:typeof ctx.dom?.createSandboxFrame,invalidate:typeof ctx.display?.invalidate}});
   const pending=new Map<string,{resolve:(v:any)=>void;reject:(e:Error)=>void;timer:ReturnType<typeof setTimeout>}>();
   const request=(action:string,data:any={})=>new Promise<any>((resolve,reject)=>{
     const requestId=Date.now().toString(36)+Math.random().toString(36).slice(2);

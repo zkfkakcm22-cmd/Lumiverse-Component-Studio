@@ -10,5 +10,5 @@ export class Diagnostics {
   };
   subscribe=(fn:()=>void)=>{this.listeners.add(fn);return()=>{this.listeners.delete(fn);};};
   clear=()=>{this.entries=[];this.listeners.forEach(fn=>fn());};
-  report=(ctx:any)=>({version:'0.1.4',host:ctx.host?.lumiverseVersion??'호스트 버전 정보 없음',capabilities:ctx.host?.capabilities??{},active:ctx.state?.get('chat.active'),apis:{messages:typeof ctx.dom?.listMessageElements,sandbox:typeof ctx.dom?.createSandboxFrame,invalidate:typeof ctx.display?.invalidate},entries:this.entries});
+  report=(ctx:any)=>({version:'0.1.5',host:ctx.host?.lumiverseVersion??'호스트 버전 정보 없음',capabilities:ctx.host?.capabilities??{},active:ctx.state?.get('chat.active'),apis:{messages:typeof ctx.dom?.listMessageElements,sandbox:typeof ctx.dom?.createSandboxFrame,invalidate:typeof ctx.display?.invalidate},entries:this.entries});
 }
