@@ -1,0 +1,55 @@
+// Runs in the isolated frame. The host still applies heights through its SDK.
+(() => {
+  let pending = false;
+  let lastHeight;
+  let lastWidth;
+
+  function measure() {
+    pending = false;
+    const body = document.body;
+    if (!body || document.documentElement.clientWidth === 0) return;
+    const box = body.getBoundingClientRect();
+    // The document element's scrollHeight includes the iframe viewport.
+    // Measure the body instead so a previously expanded frame can shrink.
+    const marginBottom = parseFloat(getComputedStyle(body).marginBottom) || 0;
+    const contentHeight = Math.max(box.height, body.offsetHeight, body.scrollHeight);
+    const height = Math.max(40, Math.min(4000, Math.ceil(box.top + window.scrollY + contentHeight + marginBottom)));
+    if (height === lastHeight) return;
+    lastHeight = height;
+    window.spindleSandbox?.requestResize(height);
+  }
+
+  function schedule() {
+    if (pending) return;
+    pending = true;
+    // Animation frames in offscreen cross-origin iframes can wait until the
+    // row is visible. Measure while Lumiverse is still mounting overscan rows.
+    setTimeout(measure, 16);
+  }
+
+  function start() {
+    const body = document.body;
+    if (!body) return;
+    lastWidth = document.documentElement.clientWidth;
+    if (typeof ResizeObserver !== 'undefined') new ResizeObserver(schedule).observe(body);
+    new MutationObserver(schedule).observe(body, {
+      attributes: true, childList: true, characterData: true, subtree: true,
+    });
+    window.addEventListener('resize', () => {
+      const width = document.documentElement.clientWidth;
+      if (width !== lastWidth) {
+        lastWidth = width;
+        schedule();
+      }
+    });
+    document.addEventListener('load', schedule, true);
+    document.fonts?.ready.then(schedule);
+    measure();
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', start, { once: true });
+  } else {
+    start();
+  }
+})();

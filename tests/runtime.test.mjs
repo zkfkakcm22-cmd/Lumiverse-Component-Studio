@@ -42,3 +42,47 @@ test('구문 오류·실행 오류·미지원 모듈을 진단',async()=>{
 test('미승인 컴포넌트는 코드 실행 안 함',async()=>{
   const c=blankComponent();c.source='window.pwned=true';const {dom,doc}=await mount(c,{});try{assert.equal(dom.window.pwned,undefined);assert.ok(doc.body.textContent.includes('실행이 꺼져'));}finally{dom.window.close();}
 });
+
+test('채팅 프레임은 이전 뷰포트 높이와 무관하게 접히며 같은 높이를 반복 전송하지 않음',async()=>{
+  const c=blankComponent();
+  Object.assign(c,{trusted:true,format:'html',source:'<details open><summary>전환</summary><p>정보</p></details>'});
+  const sizes=[];
+  let width=360;
+  let notifyResize;
+  const dom=new JSDOM('<!doctype html><body>'+sandboxHtml(c,{},true)+'</body>',{
+    runScripts:'dangerously',
+    beforeParse(w){
+      w.spindleSandbox={requestResize:height=>sizes.push(height)};
+      w.ResizeObserver=class{constructor(callback){notifyResize=callback;} observe(){}};
+      // Models a frame mounted outside the viewport with no animation frames.
+      w.requestAnimationFrame=()=>0;
+    },
+  });
+  const {window:w}=dom;
+  const {document:doc}=w;
+  const details=doc.querySelector('details');
+  const intrinsicHeight=()=>details.open?(width===360?280:220):88;
+  Object.defineProperty(doc.documentElement,'scrollHeight',{value:400});
+  Object.defineProperty(doc.documentElement,'clientWidth',{get:()=>width});
+  Object.defineProperty(doc.body,'scrollHeight',{get:intrinsicHeight});
+  doc.body.getBoundingClientRect=()=>({height:intrinsicHeight(),top:0});
+  const flush=()=>new Promise(resolve=>setTimeout(resolve,35));
+  try{
+    await flush();
+    assert.deepEqual(sizes,[280]);
+    details.querySelector('summary').click();
+    notifyResize();notifyResize();
+    await flush();
+    assert.deepEqual(sizes,[280,88]);
+    w.dispatchEvent(new w.Event('resize'));notifyResize();
+    await flush();
+    assert.deepEqual(sizes,[280,88]);
+    details.querySelector('summary').click();
+    await flush();
+    assert.deepEqual(sizes,[280,88,280]);
+    width=720;
+    w.dispatchEvent(new w.Event('resize'));
+    await flush();
+    assert.deepEqual(sizes,[280,88,280,220]);
+  }finally{dom.window.close();}
+});
