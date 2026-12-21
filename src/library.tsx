@@ -62,7 +62,7 @@ export function Library({store,component:c}:{store:StudioStore;component?:Compon
         {pool[key]?.mime.startsWith('font/')&&<details><summary>JSX 폰트 적용 예시</summary>
           <p className="hint">CSS 템플릿 문자열에 첫 줄을 넣고, 적용할 요소의 스타일에 둘째 줄을 넣으세요.</p>
           <textarea readOnly rows={4} value={'@font-face { font-family: "MyFont"; src: url("${assets['+JSON.stringify(alias)+']}"); }\nfont-family: "MyFont", sans-serif;'} />
-        </details>
+        </details>}
         <div className="bar wrap"><button onClick={()=>change((s,t)=>{
           t.assets[alias]={...s.sharedAssets![key],name:alias};delete t.sharedRefs![alias];
         })}>개별로 전환</button>
