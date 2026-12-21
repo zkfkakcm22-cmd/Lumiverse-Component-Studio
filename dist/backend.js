@@ -10,6 +10,13 @@ function validateConfig(value) {
   const cfg = value;
   if (cfg.schema !== 1 || !Array.isArray(cfg.components) || typeof cfg.enabled !== "boolean") throw Error("\uC9C0\uC6D0\uD558\uC9C0 \uC54A\uB294 \uBC31\uC5C5 \uBC84\uC804\uC785\uB2C8\uB2E4.");
   if (cfg.components.length > 300) throw Error("\uCEF4\uD3EC\uB10C\uD2B8\uB294 \uCD5C\uB300 300\uAC1C\uAE4C\uC9C0 \uC800\uC7A5\uD560 \uC218 \uC788\uC2B5\uB2C8\uB2E4.");
+  if (cfg.sharedAssets !== void 0) {
+    checkMap(cfg.sharedAssets);
+    for (const [key, a] of Object.entries(cfg.sharedAssets)) {
+      if (!a || a.name !== key || typeof a.mime !== "string" || typeof a.data !== "string" || !a.data.startsWith("data:" + a.mime + ";base64,") || !validData(a.data))
+        throw Error("\uACF5\uC6A9 \uC5D0\uC14B \uD615\uC2DD \uC624\uB958 \xB7 " + key);
+    }
+  }
   const ids = /* @__PURE__ */ new Set(), tags = /* @__PURE__ */ new Set();
   for (const c of cfg.components) {
     if (!c || typeof c.id !== "string" || ids.has(c.id)) throw Error("\uCEF4\uD3EC\uB10C\uD2B8 ID\uAC00 \uB204\uB77D\uB418\uAC70\uB098 \uC911\uBCF5\uB418\uC5C8\uC2B5\uB2C8\uB2E4.");
@@ -25,11 +32,25 @@ function validateConfig(value) {
     for (const [key, rule] of Object.entries(c.props)) if (!/^[A-Za-z_][\w.-]*$/.test(key) || !rule || !["string", "number", "boolean", "json"].includes(rule.type)) throw Error(`\uC18D\uC131 \uADDC\uCE59 \uC624\uB958: ${key}`);
     if (!c.prompt || typeof c.prompt.text !== "string" || typeof c.prompt.enabled !== "boolean" || !["start", "end", "beforeLastUser"].includes(c.prompt.position)) throw Error("\uCD9C\uB825 \uC9C0\uCE68 \uC124\uC815\uC774 \uC62C\uBC14\uB974\uC9C0 \uC54A\uC2B5\uB2C8\uB2E4.");
     if (typeof c.enabled !== "boolean" || typeof c.trusted !== "boolean" || typeof c.favorite !== "boolean" || !Number.isFinite(c.order) || !Array.isArray(c.tags) || !c.tags.every((t) => typeof t === "string")) throw Error("\uCEF4\uD3EC\uB10C\uD2B8 \uC124\uC815\uC774 \uC62C\uBC14\uB974\uC9C0 \uC54A\uC2B5\uB2C8\uB2E4.");
-    if (!c.assets || typeof c.assets !== "object" || Object.values(c.assets).some((a) => !a || typeof a.data !== "string" || !/^data:(image\/(png|jpeg|gif|webp|svg\+xml)|font\/(woff2?|ttf|otf));base64,[A-Za-z0-9+/=]+$/.test(a.data))) throw Error("\uC5D0\uC14B\uC740 \uC9C0\uC6D0\uB418\uB294 \uC774\uBBF8\uC9C0\xB7\uD3F0\uD2B8 \uB370\uC774\uD130 \uD615\uC2DD\uC774\uC5B4\uC57C \uD569\uB2C8\uB2E4.");
+    if (!c.assets || typeof c.assets !== "object" || Object.values(c.assets).some((a) => !a || typeof a.data !== "string" || !validData(a.data))) throw Error("\uC5D0\uC14B\uC740 \uC9C0\uC6D0\uB418\uB294 \uC774\uBBF8\uC9C0\xB7\uD3F0\uD2B8 \uB370\uC774\uD130 \uD615\uC2DD\uC774\uC5B4\uC57C \uD569\uB2C8\uB2E4.");
+    if (c.sharedRefs !== void 0) {
+      checkMap(c.sharedRefs);
+      for (const [alias, key] of Object.entries(c.sharedRefs)) {
+        if (typeof key !== "string" || !Object.hasOwn(cfg.sharedAssets ?? {}, key) || Object.hasOwn(c.assets, alias))
+          throw Error(c.name + " \xB7 \uACF5\uC6A9 \uC5D0\uC14B \uC5F0\uACB0\uC774 \uC5C6\uAC70\uB098 \uC774\uB984\uC774 \uACB9\uCE69\uB2C8\uB2E4 \xB7 " + alias);
+      }
+    }
     if (c.source.length > 1e6 || c.css.length > 3e5) throw Error("\uCEF4\uD3EC\uB10C\uD2B8 \uCF54\uB4DC\uAC00 \uD06C\uAE30 \uC81C\uD55C\uC744 \uCD08\uACFC\uD588\uC2B5\uB2C8\uB2E4.");
   }
   if (JSON.stringify(cfg).length > 16e6) throw Error("\uBC31\uC5C5\uC740 16MB \uC774\uB0B4\uC5EC\uC57C \uD569\uB2C8\uB2E4.");
   return JSON.parse(JSON.stringify(cfg));
+}
+function validData(data) {
+  return /^data:(image\/(png|jpeg|gif|webp|svg\+xml)|font\/(woff2?|ttf|otf));base64,[A-Za-z0-9+/=]+$/.test(data);
+}
+function checkMap(map) {
+  if (!map || typeof map !== "object" || Array.isArray(map) || Object.keys(map).some((k) => !k.trim() || Object.hasOwn(Object.prototype, k)))
+    throw Error("\uACF5\uC6A9 \uC5D0\uC14B \uC774\uB984 \uB610\uB294 \uBAA9\uB85D \uD615\uC2DD\uC774 \uC798\uBABB\uB418\uC5C8\uC2B5\uB2C8\uB2E4.");
 }
 
 // src/parser.ts
