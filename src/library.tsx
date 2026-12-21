@@ -7,7 +7,7 @@ async function read(file:File):Promise<Asset>{
   return {name:file.name,mime,data:'data:'+mime+';base64,'+btoa(binary)};
 }
 export function Library({store,component:c}:{store:StudioStore;component?:Component}){
-  const cfg=store.config,pool=cfg.sharedAssets??{};
+  const cfg=store.config,pool:Record<string,Asset>=cfg.sharedAssets??{};
   const [query,search]=useState(''),[message,notify]=useState('');
   function change(fn:(s:Config,t:Component)=>void){
     try{
@@ -59,6 +59,10 @@ export function Library({store,component:c}:{store:StudioStore;component?:Compon
       <p className="hint">코드에서는 assets['파일명'], HTML에서는 {'{{asset:파일명}}'}을 사용하세요. 폰트는 @font-face 설정이 필요합니다.</p>
       {Object.entries(c.sharedRefs??{}).map(([alias,key])=><div key={alias}>
         <strong>{alias}</strong> · {key}
+        {pool[key]?.mime.startsWith('font/')&&<details><summary>JSX 폰트 적용 예시</summary>
+          <p className="hint">CSS 템플릿 문자열에 첫 줄을 넣고, 적용할 요소의 스타일에 둘째 줄을 넣으세요.</p>
+          <textarea readOnly rows={4} value={'@font-face { font-family: "MyFont"; src: url("${assets['+JSON.stringify(alias)+']}"); }\nfont-family: "MyFont", sans-serif;'} />
+        </details>
         <div className="bar wrap"><button onClick={()=>change((s,t)=>{
           t.assets[alias]={...s.sharedAssets![key],name:alias};delete t.sharedRefs![alias];
         })}>개별로 전환</button>
