@@ -1,3 +1,4 @@
+import {portable} from './model';
 import { applicable, type Component, type Config } from './model';
 import { sandboxHtml } from './compiler';
 import type { Diagnostics } from './diagnostics';
@@ -145,7 +146,8 @@ export function mountRenderer(ctx:Host,getConfig:()=>Config,diagnostics?:Diagnos
     for(const el of slots){
       let packet:Packet;
       try{packet=decodePacket(el.getAttribute(marker)||'');}catch(e){retire(el);log('오류','마커 해석',(e as Error).message);continue;}
-      const c=cfg.components.find(c=>c.id===packet.id);
+      const raw=cfg.components.find(c=>c.id===packet.id);
+      const c=raw && portable(cfg,raw);
       if(!c||!active||packet.chatId!==active.chatId||!applicable(c,cfg,packet.chatId,active.characterId??packet.characterId??null)){
         log('정보','프런트엔드 범위','표시 마커의 연결 조건 불일치',{componentId:packet.id,packetChat:packet.chatId,activeChat:active?.chatId,activeCharacter:active?.characterId,found:!!c});
         retire(el);

@@ -1,18 +1,25 @@
-import {uid,validateConfig,type Config,type Component} from './model';
+import {registerAsset,uid,validateConfig,type Config,type Component} from './model';
 export function parseImport(value:any):{config:Config;full:boolean}{
   let next:Config;
   if(value?.kind==='component-studio-component')next={schema:1,revision:0,enabled:true,components:[value.component]};
-  else if(value?.kind==='component-studio-components')next={schema:1,revision:0,enabled:true,components:value.components};
+  else if(value?.kind==='component-studio-components')next={schema:1,revision:0,enabled:true,sharedAssets:value.sharedAssets,components:value.components};
   else next=value;
   return {config:validateConfig(next),full:!value?.kind};
 }
 export function mergeImport(current:Config,incoming:Config,mode:'overwrite'|'duplicate'|'restore'):Config{
   const next=structuredClone(current);
   if(mode==='restore'){
+    next.sharedAssets=structuredClone(incoming.sharedAssets??{});
     next.components=structuredClone(incoming.components);next.enabled=incoming.enabled;
     for(const c of next.components)c.trusted=false;
   }else for(const imported of incoming.components){
     const item=structuredClone(imported);
+    for(const [alias,key] of Object.entries(item.sharedRefs??{})){
+      const asset=incoming.sharedAssets![key];
+      let name=key,n=2;
+      while(Object.hasOwn(next.sharedAssets??{},name)&&next.sharedAssets![name].data!==asset.data)name=n+++'-'+key;
+      item.sharedRefs![alias]=registerAsset(next,{...asset,name});
+    }
     const conflicts=next.components.filter(c=>c.id===item.id||c.tag.toLowerCase()===item.tag.toLowerCase());
     if(conflicts.length&&mode==='overwrite')next.components=next.components.filter(c=>!conflicts.some(x=>x.id===c.id));
     if(conflicts.length&&mode==='duplicate'){
