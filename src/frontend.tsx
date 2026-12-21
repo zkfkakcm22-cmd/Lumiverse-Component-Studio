@@ -4,17 +4,19 @@ import {StudioStore} from './store';
 import {Studio} from './ui';
 import {mountRenderer} from './renderer';
 import styles from './studio.css.txt';
+import {transferRequest} from './transfer';
+import {DraftStorage} from './draft';
 import {Diagnostics} from './diagnostics';
 export function setup(ctx:any){
   const diagnostic=new Diagnostics();
-  diagnostic.add('정보','프런트엔드','컴포넌트 스튜디오 0.1.6 시작',{host:ctx.host?.lumiverseVersion??'미확인',apis:{messages:typeof ctx.dom?.listMessageElements,sandbox:typeof ctx.dom?.createSandboxFrame,invalidate:typeof ctx.display?.invalidate}});
+  diagnostic.add('정보','프런트엔드','컴포넌트 스튜디오 0.1.7 시작',{host:ctx.host?.lumiverseVersion??'미확인',apis:{messages:typeof ctx.dom?.listMessageElements,sandbox:typeof ctx.dom?.createSandboxFrame,invalidate:typeof ctx.display?.invalidate}});
   const pending=new Map<string,{resolve:(v:any)=>void;reject:(e:Error)=>void;timer:ReturnType<typeof setTimeout>}>();
   const request=(action:string,data:any={})=>new Promise<any>((resolve,reject)=>{
     const requestId=Date.now().toString(36)+Math.random().toString(36).slice(2);
-    const timer=setTimeout(()=>{pending.delete(requestId);reject(Error('서버 응답을 받지 못했습니다. 확장 권한과 연결 상태를 확인해 주세요.'));},15000);
-    pending.set(requestId,{resolve,reject,timer});ctx.sendToBackend({channel:'component-studio',requestId,action,...data});
+    const timer=setTimeout(()=>{pending.delete(requestId);reject(Error('서버 응답 시간 초과 ('+action+'). 연결 상태를 확인하고 다시 저장해 주세요.'));},15000);
+    pending.set(requestId,{resolve,reject,timer});try{ctx.sendToBackend({channel:'component-studio',requestId,action,...data});}catch(e){clearTimeout(timer);pending.delete(requestId);reject(e);}
   });
-  const store=new StudioStore(request);
+  const store=new StudioStore(transferRequest(request),new DraftStorage());
   const tab=ctx.ui.registerDrawerTab({id:'studio',title:'컴포넌트 스튜디오',shortName:'컴포넌트',iconSvg:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>',description:'사용자 정의 JSX·HTML 상태창 관리',keywords:['Component Studio','컴포넌트','상태창','JSX']});
   // Official TabPanelContent sizes its container, but the returned extension root is unstyled.
   // Carry the definite height through every owned wrapper before introducing overflow.

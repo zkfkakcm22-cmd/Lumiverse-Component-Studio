@@ -1,5 +1,6 @@
 import { applicable, emptyConfig, validateConfig, type Config } from './model';
 import { escapeHtml, parseCalls, typedProps } from './parser';
+import { CHUNK, TTL, splitConfig, manifest, checkManifest, assemble } from './transfer';
 import seed from '../components/SpyHUD.component.json';
 declare const spindle: any;
 const configFile='component-studio-v1.json';
@@ -17,7 +18,8 @@ const initial=():Config=>({...emptyConfig(),components:[structuredClone(seed.com
 async function load(userId:string):Promise<Config> {
   const key=userId||'owner';
   if(userId&&configs.has(key))return configs.get(key)!;
-  const value=await spindle.userStorage.getJson(configFile,{fallback:initial(),userId});
+  if(!userId)throw Error('사용자 식별 정보가 없습니다.');
+  const value=await spindle.userStorage.exists(configFile,userId)?JSON.parse(await spindle.userStorage.read(configFile,userId)):initial();
   const cfg=validateConfig(value); if(userId)configs.set(key,cfg); return cfg;
 }
 function hex(s:string) {return Array.from(new TextEncoder().encode(s),b=>b.toString(16).padStart(2,'0')).join('');}
@@ -67,6 +69,28 @@ async function injectBody(messages:any[],context:any) {
   return result;
 }
 export async function inject(messages:any[],context:any){try{return await injectBody(messages,context);}catch(e){record(context?.userId,'오류','출력 지침',(e as Error).message,{chatId:context?.chatId});spindle.log.warn?.('컴포넌트 스튜디오 지침 처리 실패: '+(e as Error).message);return messages;}}
+type Transfer={id:string;at:number;meta:any;parts:string[];expected?:number};
+const uploads=new Map<string,Transfer>(), downloads=new Map<string,Transfer>();
+const transferId=()=>Date.now().toString(36)+'-'+Math.random().toString(36).slice(2);
+function cleanTransfers(){const now=Date.now();for(const map of [uploads,downloads])for(const [k,v] of map)if(now-v.at>TTL)map.delete(k);}
+function putTransfer(map:Map<string,Transfer>,key:string,value:Transfer){if(!map.has(key)&&map.size>=32)throw Error('동시 전송이 많습니다. 잠시 후 다시 시도해 주세요.');map.set(key,value);}
+function getTransfer(map:Map<string,Transfer>,key:string,id:string){const t=map.get(key);if(!t||t.id!==id)throw Error('전송이 만료되었거나 다른 세션입니다. 다시 시도해 주세요.');t.at=Date.now();return t;}
+async function persist(current:Config,raw:unknown,expected:number,userId:string){
+  const next=validateConfig(raw);
+  if(next.revision!==expected||!Number.isSafeInteger(expected))throw Error('잘못된 저장 revision');
+  // If the previous commit succeeded but its acknowledgement was lost, the
+  // exact same snapshot is safe to acknowledge without a second write.
+  next.revision=expected+1;
+  if(current.revision===next.revision&&JSON.stringify(current)===JSON.stringify(next))return current;
+  if(current.revision!==expected)throw Error('다른 기기에서 설정이 변경되었습니다. 초안을 백업한 후 다시 불러와 주세요.');
+  const tmp=configFile+'.pending';
+  await spindle.userStorage.setJson(tmp,next,{userId,indent:0});
+  const checked=validateConfig(JSON.parse(await spindle.userStorage.read(tmp,userId)));
+  if(JSON.stringify(checked)!==JSON.stringify(next))throw Error('임시 저장 파일 검증 실패');
+  await spindle.userStorage.move(tmp,configFile,userId);
+  configs.set(userId,next);
+  return next;
+}
 spindle.registerMessageContentProcessor(display,95);
 spindle.registerInterceptor(inject,95);
 spindle.onFrontendMessage((message:any,userId:string,frontendSessionId:string)=>{
@@ -75,8 +99,40 @@ spindle.onFrontendMessage((message:any,userId:string,frontendSessionId:string)=>
   const task=(queues.get(key)??Promise.resolve()).catch(()=>{}).then(async()=>{
     const reply=(payload:any)=>spindle.sendToFrontend({channel:'component-studio',requestId:message.requestId,...payload},userId,{frontendSessionId});
     try {
-      const current=await load(userId);
-      if(message.action==='load'){reply({ok:true,config:current});return;}
+      if(!userId)throw Error('사용자 식별 정보가 없습니다.');
+      const current=await load(userId), sessionKey=JSON.stringify([userId,frontendSessionId??'legacy']);
+      cleanTransfers();
+      if(message.action==='load_begin'){
+        const text=JSON.stringify(current),meta=manifest(text),parts=splitConfig(text),id=transferId();
+        putTransfer(downloads,sessionKey,{id,at:Date.now(),meta,parts});
+        reply({ok:true,transferId:id,...meta,draftKey:userId});return;
+      }
+      if(message.action==='load_chunk'){
+        const t=getTransfer(downloads,sessionKey,message.transferId),i=message.index;
+        if(!Number.isSafeInteger(i)||i<0||i>=t.parts.length)throw Error('잘못된 다운로드 조각 번호');
+        reply({ok:true,index:i,chunk:t.parts[i]});if(i===t.parts.length-1)downloads.delete(sessionKey);return;
+      }
+      if(message.action==='save_begin'){
+        checkManifest(message);const expected=message.expectedRevision;
+        if(!Number.isSafeInteger(expected)||expected<0||expected>current.revision||expected<current.revision-1)throw Error('저장 버전이 달라졌습니다. 초안을 백업해 주세요.');
+        const id=transferId();putTransfer(uploads,sessionKey,{id,at:Date.now(),meta:{length:message.length,count:message.count,checksum:message.checksum},parts:[],expected});
+        reply({ok:true,transferId:id});return;
+      }
+      if(message.action==='save_chunk'){
+        const t=getTransfer(uploads,sessionKey,message.transferId),i=message.index,chunk=message.chunk;
+        if(!Number.isSafeInteger(i)||i!==t.parts.length||i>=t.meta.count||typeof chunk!=='string'||chunk.length!==(i===t.meta.count-1?t.meta.length-i*CHUNK:CHUNK))throw Error('잘못된 업로드 조각');
+        t.parts.push(chunk);reply({ok:true,index:i});return;
+      }
+      if(message.action==='save_commit'){
+        const t=getTransfer(uploads,sessionKey,message.transferId);
+        const next=await persist(current,JSON.parse(assemble(t.meta,t.parts)),t.expected!,userId);
+        uploads.delete(sessionKey);reply({ok:true,revision:next.revision});
+        spindle.sendToFrontend({channel:'component-studio',event:'changed',revision:next.revision},userId);return;
+      }
+      if(message.action==='load'){
+        if(new TextEncoder().encode(JSON.stringify(current)).length>900_000)throw Error('분할 불러오기를 지원하는 새 확장을 사용해 주세요.');
+        reply({ok:true,config:current});return;
+      }
       if(message.action==='diagnostics'){reply({ok:true,entries:logs.get(key)??[]});return;}
       if(message.action==='inspect'){
         const chatId=message.chatId;
@@ -93,9 +149,9 @@ spindle.onFrontendMessage((message:any,userId:string,frontendSessionId:string)=>
         reply({ok:true,entries:logs.get(key)??[],summary:summaries});return;
       }
       if(message.action==='save'){
-        if(message.expectedRevision!==current.revision)throw Error('다른 기기에서 설정이 변경되었습니다. 새로 불러온 뒤 다시 적용해 주세요.');
-        const next=validateConfig(message.config);next.revision=current.revision+1;
-        await spindle.userStorage.setJson(configFile,next,{userId,indent:2});configs.set(key,next);
+        if(message.expectedRevision!==current.revision)throw Error('다른 기기에서 설정이 변경되었습니다.');
+        if(new TextEncoder().encode(JSON.stringify(message.config)).length>900_000)throw Error('분할 저장을 지원하는 새 확장을 사용해 주세요.');
+        const next=await persist(current,message.config,message.expectedRevision,userId);
         reply({ok:true,config:next});
         spindle.sendToFrontend({channel:'component-studio',event:'changed',revision:next.revision},userId);
       }

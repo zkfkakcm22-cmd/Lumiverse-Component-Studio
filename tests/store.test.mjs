@@ -12,3 +12,10 @@ test('저장 실패는 초안을 유지하고 재시도 가능',async()=>{
 test('다른 기기 설정을 불러오는 동안 작성한 초안을 덮어쓰지 않음',async()=>{
   let release,first=true;const s=new StudioStore(async()=>{if(first){first=false;return {config:config(seed())};}await new Promise(r=>release=r);return {config:config(seed())};});await s.load();const pending=s.load();s.change(cfg=>cfg.components[0].name='작업 중 초안');release();await pending;assert.equal(s.config.components[0].name,'작업 중 초안');assert.equal(s.dirty,true);assert.match(s.error,/초안/);s.destroy();
 });
+test('미저장 초안은 서버 revision이 일치할 때만 명시적으로 복구',async()=>{
+ const current=config(seed()),draft=structuredClone(current);draft.components[0].name='복구할 초안';
+ const rec={key:'old-tab',user:'user',at:1,config:draft},stale={...rec,key:'stale',config:{...draft,revision:99}};
+ const writes=[],deleted=[],fake={list:async()=>[rec,stale],save:async(key,c)=>writes.push(structuredClone(c)),clear:async()=>{},remove:async key=>deleted.push(key)};
+ const s=new StudioStore(async(action,data)=>action==='load'?{config:current,draftKey:'user'}:{config:{revision:data.expectedRevision+1}},fake);
+ await s.load();assert.equal(s.recovery.length,2);assert.equal(s.dirty,false);s.recover(stale);assert.equal(s.dirty,false);s.recover(rec);assert.equal(s.config.components[0].name,'복구할 초안');assert.equal(s.dirty,true);await s.flush();await new Promise(r=>setTimeout(r,20));assert.equal(s.dirty,false);assert.ok(writes.some(x=>x.components[0].name==='복구할 초안'));assert.deepEqual(deleted,['old-tab']);s.destroy();
+});

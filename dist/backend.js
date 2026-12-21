@@ -147,6 +147,35 @@ function typedProps(c, attrs) {
   return out;
 }
 
+// src/transfer.ts
+var CHUNK = 128 * 1024;
+var MAX_TEXT = 16e6;
+var TTL = 12e4;
+function splitConfig(text) {
+  if (!text.length || text.length > MAX_TEXT) throw Error("\uC124\uC815 \uC804\uC1A1 \uD06C\uAE30 \uC81C\uD55C \uCD08\uACFC");
+  const parts = [];
+  for (let i = 0; i < text.length; i += CHUNK) parts.push(text.slice(i, i + CHUNK));
+  return parts;
+}
+function checksum(text) {
+  let hash = 2166136261;
+  for (let i = 0; i < text.length; i++) hash = Math.imul(hash ^ text.charCodeAt(i), 16777619);
+  return (hash >>> 0).toString(16).padStart(8, "0");
+}
+function manifest(text) {
+  return { length: text.length, count: Math.ceil(text.length / CHUNK), checksum: checksum(text) };
+}
+function checkManifest(m) {
+  if (!Number.isSafeInteger(m?.length) || m.length < 1 || m.length > MAX_TEXT || m.count !== Math.ceil(m.length / CHUNK) || typeof m.checksum !== "string" || !/^[0-9a-f]{8}$/.test(m.checksum)) throw Error("\uC798\uBABB\uB41C \uBD84\uD560 \uC804\uC1A1 \uC815\uBCF4");
+}
+function assemble(m, parts) {
+  checkManifest(m);
+  if (parts.length !== m.count || parts.some((s, i) => typeof s !== "string" || s.length !== (i === m.count - 1 ? m.length - i * CHUNK : CHUNK))) throw Error("\uC124\uC815 \uC804\uC1A1 \uC870\uAC01 \uB204\uB77D \uB610\uB294 \uAE38\uC774 \uBD88\uC77C\uCE58");
+  const text = parts.join("");
+  if (checksum(text) !== m.checksum) throw Error("\uC124\uC815 \uC804\uC1A1 \uBB34\uACB0\uC131 \uAC80\uC0AC \uC2E4\uD328");
+  return text;
+}
+
 // components/SpyHUD.component.json
 var SpyHUD_component_default = {
   kind: "component-studio-component",
@@ -744,7 +773,8 @@ var initial = () => ({ ...emptyConfig(), components: [structuredClone(SpyHUD_com
 async function load(userId) {
   const key = userId || "owner";
   if (userId && configs.has(key)) return configs.get(key);
-  const value = await spindle.userStorage.getJson(configFile, { fallback: initial(), userId });
+  if (!userId) throw Error("\uC0AC\uC6A9\uC790 \uC2DD\uBCC4 \uC815\uBCF4\uAC00 \uC5C6\uC2B5\uB2C8\uB2E4.");
+  const value = await spindle.userStorage.exists(configFile, userId) ? JSON.parse(await spindle.userStorage.read(configFile, userId)) : initial();
   const cfg = validateConfig(value);
   if (userId) configs.set(key, cfg);
   return cfg;
@@ -840,6 +870,37 @@ async function inject(messages, context) {
     return messages;
   }
 }
+var uploads = /* @__PURE__ */ new Map();
+var downloads = /* @__PURE__ */ new Map();
+var transferId = () => Date.now().toString(36) + "-" + Math.random().toString(36).slice(2);
+function cleanTransfers() {
+  const now = Date.now();
+  for (const map of [uploads, downloads]) for (const [k, v] of map) if (now - v.at > TTL) map.delete(k);
+}
+function putTransfer(map, key, value) {
+  if (!map.has(key) && map.size >= 32) throw Error("\uB3D9\uC2DC \uC804\uC1A1\uC774 \uB9CE\uC2B5\uB2C8\uB2E4. \uC7A0\uC2DC \uD6C4 \uB2E4\uC2DC \uC2DC\uB3C4\uD574 \uC8FC\uC138\uC694.");
+  map.set(key, value);
+}
+function getTransfer(map, key, id) {
+  const t = map.get(key);
+  if (!t || t.id !== id) throw Error("\uC804\uC1A1\uC774 \uB9CC\uB8CC\uB418\uC5C8\uAC70\uB098 \uB2E4\uB978 \uC138\uC158\uC785\uB2C8\uB2E4. \uB2E4\uC2DC \uC2DC\uB3C4\uD574 \uC8FC\uC138\uC694.");
+  t.at = Date.now();
+  return t;
+}
+async function persist(current, raw, expected, userId) {
+  const next = validateConfig(raw);
+  if (next.revision !== expected || !Number.isSafeInteger(expected)) throw Error("\uC798\uBABB\uB41C \uC800\uC7A5 revision");
+  next.revision = expected + 1;
+  if (current.revision === next.revision && JSON.stringify(current) === JSON.stringify(next)) return current;
+  if (current.revision !== expected) throw Error("\uB2E4\uB978 \uAE30\uAE30\uC5D0\uC11C \uC124\uC815\uC774 \uBCC0\uACBD\uB418\uC5C8\uC2B5\uB2C8\uB2E4. \uCD08\uC548\uC744 \uBC31\uC5C5\uD55C \uD6C4 \uB2E4\uC2DC \uBD88\uB7EC\uC640 \uC8FC\uC138\uC694.");
+  const tmp = configFile + ".pending";
+  await spindle.userStorage.setJson(tmp, next, { userId, indent: 0 });
+  const checked = validateConfig(JSON.parse(await spindle.userStorage.read(tmp, userId)));
+  if (JSON.stringify(checked) !== JSON.stringify(next)) throw Error("\uC784\uC2DC \uC800\uC7A5 \uD30C\uC77C \uAC80\uC99D \uC2E4\uD328");
+  await spindle.userStorage.move(tmp, configFile, userId);
+  configs.set(userId, next);
+  return next;
+}
 spindle.registerMessageContentProcessor(display, 95);
 spindle.registerInterceptor(inject, 95);
 spindle.onFrontendMessage((message, userId, frontendSessionId) => {
@@ -849,8 +910,48 @@ spindle.onFrontendMessage((message, userId, frontendSessionId) => {
   }).then(async () => {
     const reply = (payload) => spindle.sendToFrontend({ channel: "component-studio", requestId: message.requestId, ...payload }, userId, { frontendSessionId });
     try {
-      const current = await load(userId);
+      if (!userId) throw Error("\uC0AC\uC6A9\uC790 \uC2DD\uBCC4 \uC815\uBCF4\uAC00 \uC5C6\uC2B5\uB2C8\uB2E4.");
+      const current = await load(userId), sessionKey = JSON.stringify([userId, frontendSessionId ?? "legacy"]);
+      cleanTransfers();
+      if (message.action === "load_begin") {
+        const text = JSON.stringify(current), meta = manifest(text), parts = splitConfig(text), id = transferId();
+        putTransfer(downloads, sessionKey, { id, at: Date.now(), meta, parts });
+        reply({ ok: true, transferId: id, ...meta, draftKey: userId });
+        return;
+      }
+      if (message.action === "load_chunk") {
+        const t = getTransfer(downloads, sessionKey, message.transferId), i = message.index;
+        if (!Number.isSafeInteger(i) || i < 0 || i >= t.parts.length) throw Error("\uC798\uBABB\uB41C \uB2E4\uC6B4\uB85C\uB4DC \uC870\uAC01 \uBC88\uD638");
+        reply({ ok: true, index: i, chunk: t.parts[i] });
+        if (i === t.parts.length - 1) downloads.delete(sessionKey);
+        return;
+      }
+      if (message.action === "save_begin") {
+        checkManifest(message);
+        const expected = message.expectedRevision;
+        if (!Number.isSafeInteger(expected) || expected < 0 || expected > current.revision || expected < current.revision - 1) throw Error("\uC800\uC7A5 \uBC84\uC804\uC774 \uB2EC\uB77C\uC84C\uC2B5\uB2C8\uB2E4. \uCD08\uC548\uC744 \uBC31\uC5C5\uD574 \uC8FC\uC138\uC694.");
+        const id = transferId();
+        putTransfer(uploads, sessionKey, { id, at: Date.now(), meta: { length: message.length, count: message.count, checksum: message.checksum }, parts: [], expected });
+        reply({ ok: true, transferId: id });
+        return;
+      }
+      if (message.action === "save_chunk") {
+        const t = getTransfer(uploads, sessionKey, message.transferId), i = message.index, chunk = message.chunk;
+        if (!Number.isSafeInteger(i) || i !== t.parts.length || i >= t.meta.count || typeof chunk !== "string" || chunk.length !== (i === t.meta.count - 1 ? t.meta.length - i * CHUNK : CHUNK)) throw Error("\uC798\uBABB\uB41C \uC5C5\uB85C\uB4DC \uC870\uAC01");
+        t.parts.push(chunk);
+        reply({ ok: true, index: i });
+        return;
+      }
+      if (message.action === "save_commit") {
+        const t = getTransfer(uploads, sessionKey, message.transferId);
+        const next = await persist(current, JSON.parse(assemble(t.meta, t.parts)), t.expected, userId);
+        uploads.delete(sessionKey);
+        reply({ ok: true, revision: next.revision });
+        spindle.sendToFrontend({ channel: "component-studio", event: "changed", revision: next.revision }, userId);
+        return;
+      }
       if (message.action === "load") {
+        if (new TextEncoder().encode(JSON.stringify(current)).length > 9e5) throw Error("\uBD84\uD560 \uBD88\uB7EC\uC624\uAE30\uB97C \uC9C0\uC6D0\uD558\uB294 \uC0C8 \uD655\uC7A5\uC744 \uC0AC\uC6A9\uD574 \uC8FC\uC138\uC694.");
         reply({ ok: true, config: current });
         return;
       }
@@ -878,11 +979,9 @@ spindle.onFrontendMessage((message, userId, frontendSessionId) => {
         return;
       }
       if (message.action === "save") {
-        if (message.expectedRevision !== current.revision) throw Error("\uB2E4\uB978 \uAE30\uAE30\uC5D0\uC11C \uC124\uC815\uC774 \uBCC0\uACBD\uB418\uC5C8\uC2B5\uB2C8\uB2E4. \uC0C8\uB85C \uBD88\uB7EC\uC628 \uB4A4 \uB2E4\uC2DC \uC801\uC6A9\uD574 \uC8FC\uC138\uC694.");
-        const next = validateConfig(message.config);
-        next.revision = current.revision + 1;
-        await spindle.userStorage.setJson(configFile, next, { userId, indent: 2 });
-        configs.set(key, next);
+        if (message.expectedRevision !== current.revision) throw Error("\uB2E4\uB978 \uAE30\uAE30\uC5D0\uC11C \uC124\uC815\uC774 \uBCC0\uACBD\uB418\uC5C8\uC2B5\uB2C8\uB2E4.");
+        if (new TextEncoder().encode(JSON.stringify(message.config)).length > 9e5) throw Error("\uBD84\uD560 \uC800\uC7A5\uC744 \uC9C0\uC6D0\uD558\uB294 \uC0C8 \uD655\uC7A5\uC744 \uC0AC\uC6A9\uD574 \uC8FC\uC138\uC694.");
+        const next = await persist(current, message.config, message.expectedRevision, userId);
         reply({ ok: true, config: next });
         spindle.sendToFrontend({ channel: "component-studio", event: "changed", revision: next.revision }, userId);
       }
