@@ -86,3 +86,25 @@ test('채팅 프레임은 이전 뷰포트 높이와 무관하게 접히며 같�
     assert.deepEqual(sizes,[280,88,280,220]);
   }finally{dom.window.close();}
 });
+
+test('chat frame restricts document scrolling only below the SDK cap and preserves nested lists', async () => {
+  const script = (await import('node:fs')).readFileSync('src/frame-sizing.js.txt','utf8');
+  const sizes=[];
+  const dom=new JSDOM('<!doctype html><html style="padding-bottom:6px"><body style="margin:0"><div style="overflow-y:auto"></div></body></html>',{runScripts:'outside-only'});
+  const w=dom.window, d=w.document;
+  try {
+    Object.defineProperty(d.documentElement,'clientWidth',{value:360});
+    let h=180.2;
+    d.body.getBoundingClientRect=()=>({top:0,height:h});
+    w.spindleSandbox={requestResize:n=>sizes.push(n)};
+    w.eval(script);
+    for(const [next,mode] of [[180.2,'hidden'],[4020,'auto'],[3994,'hidden'],[120,'hidden']]){
+      h=next;
+      d.body.dataset.height=String(next);
+      await new Promise(resolve=>setTimeout(resolve,45));
+      assert.equal(d.documentElement.style.overflowY,mode);
+      assert.equal(d.body.firstChild.style.overflowY,'auto');
+    }
+    assert.deepEqual(sizes,[187,4000,126]);
+  } finally {w.close();}
+});

@@ -13,7 +13,15 @@
     // Measure the body instead so a previously expanded frame can shrink.
     const marginBottom = parseFloat(getComputedStyle(body).marginBottom) || 0;
     const contentHeight = Math.max(box.height, body.offsetHeight, body.scrollHeight);
-    const height = Math.max(40, Math.min(4000, Math.ceil(box.top + window.scrollY + contentHeight + marginBottom)));
+    const root = document.documentElement;
+    const bottom = parseFloat(getComputedStyle(root).paddingBottom) || 0;
+    const required = Math.ceil(box.top + window.scrollY + contentHeight + marginBottom + bottom);
+    const height = Math.max(40, Math.min(4000, required));
+    // Keep gestures on the chat, without touching nested scrollable controls.
+    // Allow long cards to scroll past the SDK height limit.
+    const overflow = required > 4000 ? 'auto' : 'hidden';
+    if (root.style.overflowY !== overflow) root.style.overflowY = overflow;
+    if (overflow === 'hidden' && window.scrollY) window.scrollTo(window.scrollX, 0);
     if (height === lastHeight) return;
     lastHeight = height;
     window.spindleSandbox?.requestResize(height);
@@ -30,6 +38,8 @@
   function start() {
     const body = document.body;
     if (!body) return;
+    // Contain first/last child margins in the measured body.
+    if (getComputedStyle(body).display === 'block') body.style.display = 'flow-root';
     lastWidth = document.documentElement.clientWidth;
     if (typeof ResizeObserver !== 'undefined') new ResizeObserver(schedule).observe(body);
     new MutationObserver(schedule).observe(body, {
